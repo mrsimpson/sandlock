@@ -700,7 +700,11 @@ pub unsafe extern "C" fn sandlock_run(
     };
     match with_runtime(|rt| rt.block_on(sb.run(&arg_refs))) {
         Some(Ok(result)) => Box::into_raw(Box::new(sandlock_result_t { _private: result })),
-        _ => ptr::null_mut(),
+        Some(Err(e)) => {
+            eprintln!("sandlock: sandlock_run failed: {e:?}");
+            ptr::null_mut()
+        }
+        None => ptr::null_mut(),
     }
 }
 
@@ -753,8 +757,16 @@ unsafe fn sandlock_create_with_runtime(
         None => policy.clone(),
     };
 
-    if !matches!(block_on_runtime(&rt, sb.create(&arg_refs)), Some(Ok(()))) {
-        return ptr::null_mut();
+    match block_on_runtime(&rt, sb.create(&arg_refs)) {
+        Some(Ok(())) => {}
+        Some(Err(e)) => {
+            eprintln!("sandlock: sandlock_create_with_runtime: do_create failed: {e:?}");
+            return ptr::null_mut();
+        }
+        None => {
+            eprintln!("sandlock: sandlock_create_with_runtime: block_on_runtime returned None (panic?)");
+            return ptr::null_mut();
+        }
     }
 
     Box::into_raw(Box::new(sandlock_handle_t { sandbox: sb, runtime: rt }))
